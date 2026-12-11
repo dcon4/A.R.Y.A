@@ -47,6 +47,10 @@ class MainActivity : FlutterActivity() {
                     val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                     result.success(audio.mode)
                 }
+                // Used by the model ranking report's "Device:" line.
+                "getDeviceModel" -> {
+                    result.success(android.os.Build.MODEL)
+                }
                 // Keeps the notification's pause button label in step with
                 // the real pause state (held by the button or by a call).
                 "setTtsPaused" -> {

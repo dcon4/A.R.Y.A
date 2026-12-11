@@ -44,6 +44,11 @@ exist.
   filter helps you stay on free tiers. If a provider is rate limited,
   ARYA automatically switches to another saved provider - free ones
   first - and says so.
+- Model ranking: a "Rank models" button beside the model list builds a
+  screen-reader-friendly report that ranks every free model ARYA can
+  use, best to worst, with context size and open-weight status. The
+  report is saved to a file and can be shared; the top model can be put
+  to work with one tap. It runs entirely on the phone - no PC needed.
 - Auto-route: questions are sorted into Coding, Quick, Creative, or
   Reasoning, and each category can use its own provider and model. If a
   model ever disappears, ARYA swaps in a working one - preferring free
@@ -224,6 +229,7 @@ flutter run
 | --- | --- |
 | System prompt | ARYA's personality and instructions |
 | Model | Provider, API key, and default model |
+| Model Ranking | "Rank models" button builds a best-to-worst report of free models; shareable, phone-only |
 | Model Routing | Auto-route switch, per-category pickers, and the second-opinion model |
 | Smart Confirmation | Confirm complex questions; balanced research answers |
 | Weather Settings | Your US ZIP code for forecasts |

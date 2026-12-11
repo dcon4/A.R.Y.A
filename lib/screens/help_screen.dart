@@ -514,6 +514,10 @@ class RoutingHelpScreen extends StatelessWidget {
                 'fallback'),
             _bullet('Free Models Only: filters the model list you pick '
                 'from'),
+            _bullet('Rank models: the trophy button beside the model '
+                'list builds a spoken-friendly report that ranks your '
+                'free models from best to worst, and can put the top '
+                'model to work'),
             _bullet('Auto-route: sorts questions into four categories'),
             _bullet('Four category rows: tap to pick the provider and '
                 'model per category'),

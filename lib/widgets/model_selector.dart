@@ -1,3 +1,4 @@
+import 'package:arya/screens/model_ranking_screen.dart';
 import 'package:arya/services/api_providers.dart' as providers;
 import 'package:arya/services/debug_logger.dart';
 import 'package:arya/services/model_fetcher_service.dart';
@@ -219,16 +220,36 @@ class _ModelSelectorState extends State<ModelSelector> {
                 fontFamily: 'Cera Pro',
               ),
             ),
-            if (!_isLoading)
-              IconButton(
-                icon: const Icon(
-                  Icons.refresh,
-                  color: MyAppTheme.mainFontColor,
-                  size: 20,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(
+                    Icons.emoji_events_outlined,
+                    color: MyAppTheme.mainFontColor,
+                    size: 20,
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ModelRankingScreen(),
+                      ),
+                    );
+                  },
+                  tooltip: 'Rank models',
                 ),
-                onPressed: _fetchModels,
-                tooltip: 'Refresh models',
-              ),
+                if (!_isLoading)
+                  IconButton(
+                    icon: const Icon(
+                      Icons.refresh,
+                      color: MyAppTheme.mainFontColor,
+                      size: 20,
+                    ),
+                    onPressed: _fetchModels,
+                    tooltip: 'Refresh models',
+                  ),
+              ],
+            ),
           ],
         ),
         const SizedBox(height: 8),
