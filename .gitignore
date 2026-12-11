@@ -51,6 +51,5 @@ app.*.map.json
 /web
 /.metadata
 /analysis_options.yaml
-/test
 .env
 apk-out/
