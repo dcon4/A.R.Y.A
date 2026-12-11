@@ -21,6 +21,13 @@ class ModelRecord {
   final double costInput;
   final double costOutput;
 
+  /// True when ARYA can use this offering right now: a key is saved (or
+  /// none is needed) and the provider still lists the model.
+  final bool accessible;
+
+  /// Short reason the offering is not usable, when [accessible] is false.
+  final String note;
+
   const ModelRecord({
     required this.provider,
     required this.id,
@@ -31,6 +38,8 @@ class ModelRecord {
     this.openWeights,
     this.costInput = 0,
     this.costOutput = 0,
+    this.accessible = true,
+    this.note = '',
   });
 }
 
@@ -45,6 +54,12 @@ class RankedModel {
   final double params; // billions, 0 when unknown
   final bool? openWeights;
 
+  /// True when at least one provider offering this model is usable now.
+  final bool accessible;
+
+  /// Why it is not usable, when [accessible] is false.
+  final String missingNote;
+
   const RankedModel({
     required this.name,
     required this.providers,
@@ -54,6 +69,28 @@ class RankedModel {
     required this.context,
     required this.params,
     required this.openWeights,
+    this.accessible = true,
+    this.missingNote = '',
+  });
+}
+
+/// One provider's live access state: whether a key is saved and whether its
+/// model list answered when the ranking was built.
+class ProviderAccess {
+  final String provider;
+  final bool hasKey;
+  final bool checked;
+  final int freeCount;
+
+  /// Short, already-plain-language line for the report.
+  final String note;
+
+  const ProviderAccess({
+    required this.provider,
+    required this.hasKey,
+    required this.checked,
+    required this.freeCount,
+    this.note = '',
   });
 }
 
@@ -320,23 +357,32 @@ class ModelRanker {
       }
       ModelRecord? best;
       var bestScore = -1.0;
+      ModelRecord? usable;
+      var usableScore = -1.0;
       for (final m in g.members) {
         final s = scoreModel(m);
         if (best == null || s > bestScore) {
           best = m;
           bestScore = s;
         }
+        if (m.accessible && (usable == null || s > usableScore)) {
+          usable = m;
+          usableScore = s;
+        }
       }
       final b = best!;
+      final chosen = usable ?? b;
       rows.add(RankedModel(
         name: rep,
         providers: g.providers.toList(),
-        bestProvider: b.provider,
-        bestModelId: b.id,
+        bestProvider: chosen.provider,
+        bestModelId: chosen.id,
         score: bestScore,
         context: b.context,
         params: dominantParams(b.name),
         openWeights: b.openWeights,
+        accessible: usable != null,
+        missingNote: usable != null ? '' : (b.note.isEmpty ? 'not available right now' : b.note),
       ));
     }
     rows.sort((a, b) {
@@ -360,6 +406,7 @@ class ModelRanker {
     required String date,
     String identity = '',
     Map<String, String> providerLabels = const {},
+    List<ProviderAccess> providerAccess = const [],
   }) {
     final rows = buildRows(records);
     final report = render(
@@ -369,6 +416,7 @@ class ModelRanker {
       date: date,
       identity: identity,
       providerLabels: providerLabels,
+      providerAccess: providerAccess,
     );
     return RankingResult(
         rows: rows, entryCount: records.length, report: report);
@@ -396,10 +444,13 @@ class ModelRanker {
     required String date,
     String identity = '',
     Map<String, String> providerLabels = const {},
+    List<ProviderAccess> providerAccess = const [],
   }) {
     final lines = <String>[];
     void add(String s) => lines.add(s);
     final nModels = rows.length;
+    final ready = rows.where((r) => r.accessible).toList();
+    final locked = rows.where((r) => !r.accessible).toList();
 
     if (identity.isNotEmpty) {
       add(identity);
@@ -414,10 +465,11 @@ class ModelRanker {
     add('WHAT THIS REPORT COVERS');
     add('___');
     add('');
-    add('Every free model ARYA can pick from its own provider list, ranked from');
-    add('strongest to weakest, with the services that offer each one.');
+    add('Every free model ARYA knows about, checked against the live model lists of');
+    add('each provider when this report was built, then ranked from strongest to weakest.');
     add('');
     add('Counted: $entryCount provider entries, which collapse to $nModels distinct models.');
+    add('Ready to use now: ${ready.length}. Needing a key or missing from the provider: ${locked.length}.');
     add('Where a model is offered through more than one service, the services are listed together.');
     add('');
     add('Ranking is deterministic. Well-documented models use a curated quality table; any newer');
@@ -436,21 +488,29 @@ class ModelRanker {
     add('');
     add('___');
     add('');
-    add('THE RANKING');
-    add('___');
-    add('');
-
-    var idx = 0;
-    String? activeTier;
-    for (final r in rows) {
-      final tier = tiers.firstWhere((t) => r.score >= t.$1).$2;
-      if (tier != activeTier) {
-        activeTier = tier;
-        add(tier);
-        add('');
+    if (providerAccess.isNotEmpty) {
+      add('YOUR ACCESS TO EACH PROVIDER');
+      add('___');
+      add('');
+      for (final a in providerAccess) {
+        final label = providerLabel(a.provider, providerLabels);
+        if (a.note.isNotEmpty) {
+          add('- $label: ${a.note}');
+        } else if (a.hasKey && a.checked) {
+          add('- $label: ready; ${a.freeCount} free models seen just now.');
+        } else if (!a.hasKey && a.checked) {
+          add('- $label: no key saved; ${a.freeCount} free models seen, but a key is needed to use them.');
+        } else {
+          add('- $label: could not be checked just now.');
+        }
       }
-      idx++;
-      add('$idx. ${r.name} - ${_providers(r.providers.toSet(), providerLabels)}');
+      add('');
+      add('___');
+      add('');
+    }
+
+    void renderRow(int number, RankedModel r, {required bool withNote}) {
+      add('$number. ${r.name} - ${_providers(r.providers.toSet(), providerLabels)}');
       var detail = formatContext(r.context);
       if (r.params > 0) detail += ', ~${r.params.toStringAsFixed(0)}B';
       if (r.openWeights == true) {
@@ -459,7 +519,48 @@ class ModelRanker {
         detail += ', proprietary';
       }
       add('   $detail. ${qualityPhrase(r.score)}');
+      if (withNote && r.missingNote.isNotEmpty) {
+        add('   Not usable now: ${r.missingNote}.');
+      }
       add('');
+    }
+
+    add('READY TO USE NOW, RANKED BEST TO WORST');
+    add('___');
+    add('');
+    if (ready.isEmpty) {
+      add('No free model is usable right now. Save an API key for one of the');
+      add('providers above, then build the ranking again.');
+      add('');
+    } else {
+      var idx = 0;
+      String? activeTier;
+      for (final r in ready) {
+        final tier = tiers.firstWhere((t) => r.score >= t.$1).$2;
+        if (tier != activeTier) {
+          activeTier = tier;
+          add(tier);
+          add('');
+        }
+        idx++;
+        renderRow(idx, r, withNote: false);
+      }
+    }
+
+    add('___');
+    add('');
+    add('NEEDS A KEY OR WAS NOT SEEN JUST NOW');
+    add('___');
+    add('');
+    if (locked.isEmpty) {
+      add('Everything above is ready now; nothing is missing.');
+      add('');
+    } else {
+      var idx = 0;
+      for (final r in locked) {
+        idx++;
+        renderRow(idx, r, withNote: true);
+      }
     }
 
     final present = <String>{};
@@ -495,19 +596,19 @@ class ModelRanker {
     add('QUICK PICKS');
     add('___');
     add('');
-    if (rows.isNotEmpty) {
-      final top = rows.first;
+    if (ready.isNotEmpty) {
+      final top = ready.first;
       add('- Best overall: ${top.name} (${_providers(top.providers.toSet(), providerLabels)}).');
-      final open = rows.firstWhere((r) => r.openWeights == true,
+      final open = ready.firstWhere((r) => r.openWeights == true,
           orElse: () => top);
       if (open.openWeights == true) {
         add('- Best open-weight: ${open.name} (${_providers(open.providers.toSet(), providerLabels)}).');
       }
-      final longest = [...rows]
+      final longest = [...ready]
         ..sort((a, b) => b.context.compareTo(a.context));
       add('- Longest context: '
           '${longest.take(3).map((r) => r.name).join('; ')}.');
-      final fastest = rows
+      final fastest = ready
           .where((r) => ['lightning', 'nano', 'lite', 'small']
               .any((w) => r.name.toLowerCase().contains(w)))
           .take(3)
@@ -516,10 +617,12 @@ class ModelRanker {
       if (fastest.isNotEmpty) {
         add('- Fastest / lightest: ${fastest.join('; ')}.');
       }
-      final avoid = rows.length <= 3
-          ? rows.map((r) => r.name).toList()
-          : rows.sublist(rows.length - 3).map((r) => r.name).toList();
+      final avoid = ready.length <= 3
+          ? ready.map((r) => r.name).toList()
+          : ready.sublist(ready.length - 3).map((r) => r.name).toList();
       add('- Avoid for important work: ${avoid.join('; ')}.');
+    } else {
+      add('- Nothing is ready to use right now; save a key and build the ranking again.');
     }
     add('');
     return '${lines.join('\n')}\n';

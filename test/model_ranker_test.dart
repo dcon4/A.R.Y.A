@@ -75,5 +75,29 @@ void main() {
       expect(a.report, contains('ARYA FREE MODELS, RANKED BEST TO WORST'));
       expect(a.report, contains('1. Kimi K3.1 Pro'));
     });
+
+    test('inaccessible rows move to the needs-a-key section', () {
+      final result = ModelRanker.rank(
+        records: [
+          const ModelRecord(
+            provider: 'nim',
+            id: 'moonshotai/kimi-k3.1',
+            name: 'Kimi K3.1 Pro',
+            free: true,
+            accessible: false,
+            note: 'no key saved for NVIDIA NIM',
+          ),
+          rec('openrouter', 'acme/foo-8b', 'Acme Foo 8B'),
+        ],
+        deviceName: 'Test Phone',
+        date: '2026-12-11',
+      );
+      expect(result.rows.firstWhere((r) => r.name == 'Kimi K3.1 Pro').accessible,
+          isFalse);
+      expect(result.report, contains('READY TO USE NOW'));
+      expect(result.report, contains('NEEDS A KEY OR WAS NOT SEEN'));
+      expect(result.report, contains('Not usable now: no key saved for NVIDIA NIM.'));
+      expect(result.report, contains('1. Acme Foo 8B'));
+    });
   });
 }

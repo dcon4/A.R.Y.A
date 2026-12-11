@@ -31,14 +31,14 @@ class _ModelRankingScreenState extends State<ModelRankingScreen> {
     _generate();
   }
 
-  Future<void> _generate() async {
+  Future<void> _generate({bool refresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final device = await _service.deviceName();
-      final result = await _service.build();
+      final result = await _service.build(refresh: refresh);
       final file = await _service.saveReport(result.report, device);
       if (!mounted) return;
       setState(() {
@@ -72,12 +72,21 @@ class _ModelRankingScreenState extends State<ModelRankingScreen> {
 
   Future<void> _useTop() async {
     final result = _result;
-    if (result == null || result.rows.isEmpty) return;
-    final top = result.rows.first;
+    if (result == null) return;
+    final usable = result.rows.where((r) => r.accessible).toList();
+    if (usable.isEmpty) {
+      _showSnack('No free model is usable right now. Save a key for a '
+          'provider, then build the ranking again.');
+      return;
+    }
+    final top = usable.first;
     await providers.setSelectedProviderId(top.bestProvider);
     await providers.setModel(top.bestModelId);
-    _showSnack('Using ${top.name} '
-        '(${providers.apiProviders.firstWhere((p) => p.id == top.bestProvider, orElse: () => providers.apiProviders.first).name}).');
+    final providerName = providers.apiProviders
+        .firstWhere((p) => p.id == top.bestProvider,
+            orElse: () => providers.apiProviders.first)
+        .name;
+    _showSnack('Using ${top.name} ($providerName).');
   }
 
   void _showSnack(String message) {
@@ -105,7 +114,7 @@ class _ModelRankingScreenState extends State<ModelRankingScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Rebuild ranking',
-            onPressed: _loading ? null : _generate,
+            onPressed: _loading ? null : () => _generate(refresh: true),
           ),
           IconButton(
             icon: const Icon(Icons.share),
@@ -139,14 +148,16 @@ class _ModelRankingScreenState extends State<ModelRankingScreen> {
       );
     }
     final result = _result!;
+    final usable = result.rows.where((r) => r.accessible).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Text(
-            '${result.rows.length} distinct free models from '
-            '${result.entryCount} provider entries. Saved to a file on the phone.',
+            '${usable.length} ready to use now, of ${result.rows.length} '
+            'free models ARYA knows. Checked against every provider just '
+            'now; saved to a file on the phone.',
             style: TextStyle(
               color: Colors.grey[400],
               fontFamily: 'Cera Pro',
@@ -157,9 +168,11 @@ class _ModelRankingScreenState extends State<ModelRankingScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: FilledButton.icon(
-            onPressed: _useTop,
+            onPressed: usable.isEmpty ? null : _useTop,
             icon: const Icon(Icons.check_circle_outline),
-            label: Text('Use the top model: ${result.rows.first.name}'),
+            label: Text(usable.isEmpty
+                ? 'No free model is usable right now'
+                : 'Use the top model: ${usable.first.name}'),
             style: FilledButton.styleFrom(
               backgroundColor: MyAppTheme.mainFontColor.withValues(alpha: 0.25),
               foregroundColor: MyAppTheme.mainFontColor,
